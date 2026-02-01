@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MiniFun 500+ — Categories & Copies</title>
+<style>
+body{
+  margin:0;
+  font-family:system-ui,Arial;
+  color:white;
+  overflow-x:hidden;
+  text-align:center;
+  background:#0a0a0a;
+}
+h1{margin:20px;font-size:3em;position:relative;z-index:2;}
+#searchContainer{margin:10px;position:relative;z-index:2;}
+#searchBar, #categorySelect{
+  padding:10px 20px;
+  border-radius:12px;
+  border:none;
+  font-size:16px;
+  margin:5px;
+}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:14px;
+  padding:20px;
+  max-width:1600px;
+  margin:auto;
+  position:relative;z-index:2;
+}
+.card{
+  background:#161616;
+  padding:14px;
+  border-radius:14px;
+  cursor:pointer;
+  transition:.2s;
+  font-size:14px;
+  z-index:2;
+  position:relative;
+}
+.card.done{background:#1f4;color:black;}
+.card:hover{
+  transform:scale(1.08);
+  box-shadow:0 0 25px #00ffaa;
+}
+#game{display:none;padding:40px;position:relative;z-index:2;}
+button{
+  padding:10px 22px;
+  border-radius:12px;
+  border:none;
+  cursor:pointer;
+}
+.back{background:#444;color:white;margin-top:20px}
+.big{font-size:2em}
+.blur{filter:blur(2px)}
+canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:1;pointer-events:none;}
+</style>
+</head>
+<body>
+
+<canvas id="bg"></canvas>
+
+<h1>MiniFun — 500+ Games 🧠</h1>
+<div id="searchContainer">
+  <input type="text" id="searchBar" placeholder="Search games...">
+  <select id="categorySelect">
+    <option value="">All Categories</option>
+  </select>
+</div>
+<p id="dailyInfo"></p>
+
+<div class="grid" id="menu"></div>
+
+<div id="game">
+  <h2 id="title"></h2>
+  <p id="text"></p>
+  <button id="action">DO IT</button><br>
+  <button class="back" onclick="back()">Back</button>
+</div>
+
+<script>
+/* ---------- BACKGROUND ---------- */
+const canvas = document.getElementById('bg');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.addEventListener('resize',()=>{W=canvas.width=window.innerWidth;H=canvas.height=window.innerHeight;});
+
+class Particle{
+  constructor(){this.x=Math.random()*W;this.y=Math.random()*H;this.size=Math.random()*3+1;this.speedX=(Math.random()-0.5)*1.2;this.speedY=(Math.random()-0.5)*1.2;this.color=`hsl(${Math.random()*360},70%,50%)`;}
+  update(){this.x+=this.speedX;this.y+=this.speedY;if(this.x<0)this.x=W;if(this.x>W)this.x=0;if(this.y<0)this.y=H;if(this.y>H)this.y=0;}
+  draw(){ctx.fillStyle=this.color;ctx.beginPath();ctx.arc(this.x,this.y,this.size,0,Math.PI*2);ctx.fill();}
+}
+const particles=[];for(let i=0;i<120;i++)particles.push(new Particle());
+function animate(){ctx.fillStyle='rgba(10,10,10,0.2)';ctx.fillRect(0,0,W,H);particles.forEach(p=>{p.update();p.draw();});requestAnimationFrame(animate);}
+animate();
+let hue=0;
+function gradientBg(){hue+=0.2;document.body.style.background=`linear-gradient(${hue}deg,#050505,#0a0a0a,#050505)`;requestAnimationFrame(gradientBg);}
+gradientBg();
+
+/* ---------- GAME DATA ---------- */
+const TOTAL_GAMES = 100; // base unique games
+const types = ["lie","timer","reaction","rage","nothing","exist","focus","illusion","useless","choice"];
+const categories = ["Psychological","Rage","Focus","Illusion","Idle","Reaction"];
+const nameBank = {
+  lie: ["The Honest Lie","You Think You Know","Personality Detected","False Mirror"],
+  timer: ["You're Still Here","Time Vanishes","Seconds of Nothing","Wasted"],
+  reaction: ["Too Early","Human Delay","Click When Ready","Reflex Check"],
+  rage: ["Unclickable Button","Just Missed It","Why Won't It Work","Anger Test"],
+  nothing: ["Do Absolutely Nothing","Stillness","Idle","Resist"],
+  exist: ["This Means Nothing","Still Here","Temporary","Passing Thought"],
+  focus: ["Under Pressure","Five Seconds","Focus Fails","Stress Test"],
+  illusion: ["Something Is Watching","Awareness","Look Again","Peripheral"],
+  useless: ["Does Nothing","Why Click","Pointless","No Effect"],
+  choice: ["It Didn't Matter","False Choice","Pick One","Decision Illusion"]
+};
+
+let completed = JSON.parse(localStorage.getItem("completedGames") || "[]");
+const today = Math.floor(Date.now() / 86400000);
+function dailySet(){let arr=[],s=today;for(let i=0;i<10;i++){s=(s*9301+49297)%233280;arr.push(s%TOTAL_GAMES*6+1);}return arr;}
+const dailyGames = dailySet();
+document.getElementById("dailyInfo").innerText="🌟 Daily Games: "+dailyGames.join(",");
+
+const menu=document.getElementById("menu");
+const game=document.getElementById("game");
+const title=document.getElementById("title");
+const text=document.getElementById("text");
+const action=document.getElementById("action");
+
+/* ---------- GENERATE GAMES WITH COPIES ---------- */
+let allGames=[];
+for(let i=1;i<=TOTAL_GAMES;i++){
+  const type=types[i%types.length];
+  const category=categories[i%categories.length];
+  const baseName=nameBank[type][i%nameBank[type].length];
+  // create 6 copies of some games
+  for(let copy=0;copy<6;copy++){
+    const id = i*10+copy;
+    allGames.push({id,name:baseName,type,category});
+  }
+}
+
+/* ---------- CREATE MENU ---------- */
+let gameCards=[];
+const categorySelect = document.getElementById("categorySelect");
+categories.forEach(cat=>{
+  const opt=document.createElement("option");opt.value=cat;opt.innerText=cat;categorySelect.appendChild(opt);
+});
+function renderMenu(filterName="",filterCat=""){
+  menu.innerHTML="";
+  gameCards=[];
+  allGames.forEach(g=>{
+    if(filterName && !g.name.toLowerCase().includes(filterName)) return;
+    if(filterCat && g.category!==filterCat) return;
+    const div=document.createElement("div");
+    div.className="card";
+    if(completed.includes(g.id)) div.classList.add("done");
+    let label = g.name;
+    if(dailyGames.includes(g.id)) label="⭐ "+label;
+    if(completed.includes(g.id)) label="✅ "+label;
+    div.innerText = label;
+    div.dataset.name=g.name.toLowerCase();
+    div.dataset.type=g.type;
+    div.dataset.category=g.category;
+    div.dataset.id=g.id;
+    div.onclick=()=>openGame(g.id,g.name,g.type);
+    menu.appendChild(div);
+    gameCards.push(div);
+  });
+}
+renderMenu();
+
+/* ---------- SEARCH & CATEGORY FILTER ---------- */
+document.getElementById("searchBar").addEventListener("input",e=>{
+  renderMenu(e.target.value.toLowerCase(),categorySelect.value);
+});
+categorySelect.addEventListener("change",e=>{
+  renderMenu(searchBar.value.toLowerCase(),e.target.value);
+});
+
+/* ---------- GAME LOGIC ---------- */
+function openGame(i,name,type){
+  menu.style.display="none";game.style.display="block";clearInterval(window.int);
+  title.innerText=name;
+  action.style.display="inline-block";action.disabled=false;action.style.position="static";
+  if(!completed.includes(i)){completed.push(i);localStorage.setItem("completedGames",JSON.stringify(completed));}
+  if(type==="lie"){text.innerText="Answer honestly.";action.onclick=()=>text.innerText="That was a lie.";}
+  if(type==="timer"){let t=0;action.style.display="none";window.int=setInterval(()=>{t++;text.innerText=`${t} seconds gone.`;},1000);}
+  if(type==="reaction"){text.innerText="WAIT";action.innerText="WAIT";action.disabled=true;setTimeout(()=>{action.disabled=false;action.innerText="CLICK";const s=Date.now();action.onclick=()=>text.innerText=(Date.now()-s)+" ms";},Math.random()*3000+1000);}
+  if(type==="rage"){text.innerText="Try to click.";action.onmouseover=()=>{action.style.position="absolute";action.style.left=Math.random()*80+"%";action.style.top=Math.random()*80+"%";};}
+  if(type==="nothing"){text.innerText="Do nothing.";action.style.display="none";}
+  if(type==="exist"){text.innerText="This will pass.";action.onclick=()=>text.innerText="It already did.";}
+  if(type==="focus"){let t=5;window.int=setInterval(()=>{text.innerText=t--;if(t<0){clearInterval(window.int);text.innerText="Too late";}},1000);action.onclick=()=>text.innerText="You failed.";}
+  if(type==="illusion"){text.className="blur";text.innerText="You are aware now.";action.onclick=()=>text.innerText="You can't undo that.";}
+  if(type==="useless"){text.innerText="Nothing happens.";action.onclick=()=>{};}
+  if(type==="choice"){text.innerText="Choose wisely.";action.onclick=()=>text.innerText="It didn't matter.";}
+}
+
+/* BACK */
+function back(){game.style.display="none";menu.style.display="grid";clearInterval(window.int);}
+
+/* MOBILE GESTURES */
+let shakes=0,startX=0;
+window.addEventListener("devicemotion",e=>{let a=e.accelerationIncludingGravity;if(a && Math.abs(a.x+a.y+a.z)>30){shakes++;text.innerText="Shake detected.";}});
+
+window.addEventListener("touchstart",e=>{startX=e.touches[0].clientX;});
+window.addEventListener("touchend",e=>{let endX=e.changedTouches[0].clientX;if(endX-startX>80)text.innerText="Swiped right.";if(startX-endX>80)text.innerText="Swiped left.";});
+</script>
+
+</body>
+</html>
